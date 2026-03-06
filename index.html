@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>進化清單 | LevelUp List</title>
+    <title>進化清單 | 我獨自升級</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;700&display=swap');
@@ -53,20 +53,11 @@
             100% { background: transparent; }
         }
 
-        .filter-chip {
-            transition: all 0.2s;
-            border: 1px solid #333;
-        }
-
-        .filter-chip.active {
-            background: #fff;
-            color: #000;
-            border-color: #fff;
-        }
-
         .mode-btn {
             transition: all 0.3s;
             border-bottom: 2px solid transparent;
+            flex: 1;
+            text-align: center;
         }
 
         .mode-btn.active {
@@ -77,22 +68,36 @@
         /* 隱藏捲軸 */
         ::-webkit-scrollbar { width: 0px; }
         .no-scrollbar::-webkit-scrollbar { display: none; }
+        
+        .loader {
+            border: 2px solid #222;
+            border-top: 2px solid #10b981;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
     </style>
 </head>
-<body class="flex justify-center items-start min-h-screen pt-8 px-4 pb-32">
+<body class="flex justify-center items-start min-h-screen pt-8 px-4 pb-48">
 
     <div id="app" class="w-full max-w-md flex flex-col gap-6">
         <!-- 頂部狀態欄 (HUD) -->
         <div class="sticky top-0 bg-black pt-4 z-20">
-            <div class="flex justify-between items-end mb-2">
-                <div>
-                    <h1 class="text-[10px] uppercase tracking-[0.3em] text-zinc-600 mb-1">System Status</h1>
+            <div class="flex justify-between items-start mb-2">
+                <div class="flex flex-col">
+                    <h1 class="text-[10px] uppercase tracking-[0.3em] text-emerald-500 font-bold mb-1">我獨自升級</h1>
                     <div class="flex items-baseline gap-2">
-                        <span class="text-2xl font-bold">LV.<span id="level-display">1</span></span>
-                        <span class="text-sm text-emerald-500 font-bold" id="rank-display">空想家</span>
+                        <span class="text-2xl font-bold">LV.<span id="level-display">--</span></span>
+                        <span class="text-sm text-emerald-500 font-bold" id="rank-display">Connecting...</span>
                     </div>
                 </div>
-                <div class="text-right">
+                <div class="flex flex-col items-end gap-1">
+                    <button id="account-btn" class="flex items-center gap-2 text-[10px] text-zinc-300 hover:text-white border border-zinc-700 px-3 py-1.5 rounded transition-colors uppercase tracking-widest">
+                        <img id="user-avatar" src="" class="w-4 h-4 rounded-full hidden" alt="Avatar">
+                        <span id="profile-text">個人檔案</span>
+                    </button>
                     <span class="text-[10px] text-zinc-500 font-bold">EXP <span id="exp-text">0/100</span></span>
                 </div>
             </div>
@@ -101,46 +106,76 @@
                 <div id="exp-bar" class="h-full bg-emerald-500 transition-all duration-700 ease-in-out" style="width: 0%"></div>
             </div>
 
-            <!-- 模式切換 (Mode Toggle) -->
-            <div class="flex gap-6 mb-4 border-b border-zinc-900">
-                <button id="btn-mode-active" class="mode-btn active text-xs font-bold pb-2 tracking-widest uppercase">進行中</button>
-                <button id="btn-mode-history" class="mode-btn text-xs font-bold pb-2 tracking-widest uppercase text-zinc-600">歷史紀錄</button>
-            </div>
-
-            <!-- 負責人篩選 (Assignee Filter) -->
-            <div id="filter-bar" class="flex gap-2 overflow-x-auto pb-4 no-scrollbar">
-                <!-- 動態插入篩選標籤 -->
+            <!-- 模式切換導覽 -->
+            <div class="flex border-b border-zinc-900">
+                <button id="btn-mode-daily" class="mode-btn active text-[10px] font-bold pb-3 tracking-widest uppercase">日常任務</button>
+                <button id="btn-mode-special" class="mode-btn text-[10px] font-bold pb-3 tracking-widest uppercase text-zinc-600">特別任務</button>
+                <button id="btn-mode-history" class="mode-btn text-[10px] font-bold pb-3 tracking-widest uppercase text-zinc-600">歷史紀錄</button>
             </div>
         </div>
 
         <!-- 任務列表 -->
         <div id="task-container" class="flex flex-col min-h-[300px]">
-            <!-- 任務會動態插入於此 -->
+            <div class="flex justify-center py-20">
+                <div class="loader"></div>
+            </div>
         </div>
 
-        <!-- 底部輸入區域 (僅在進行中模式顯示) -->
+        <!-- 底部輸入區域 -->
         <div id="input-area" class="fixed bottom-0 left-0 w-full flex justify-center p-6 bg-gradient-to-t from-black via-black to-transparent">
-            <div class="w-full max-w-md flex flex-col gap-3">
+            <div class="w-full max-w-md flex flex-col gap-4">
                 <div class="flex gap-3">
-                    <input type="text" id="assignee-input" 
-                        placeholder="@負責人" 
-                        class="w-1/4 bg-transparent border-b border-zinc-800 py-2 px-1 outline-none focus:border-emerald-500 transition-colors placeholder-zinc-800 text-xs">
-                    <input type="text" id="task-input" 
-                        placeholder="> 撰寫新任務..." 
-                        class="w-3/4 bg-transparent border-b border-zinc-800 py-2 px-1 outline-none focus:border-emerald-500 transition-colors placeholder-zinc-800 text-base">
+                    <input type="text" id="assignee-input" placeholder="@誰?" class="w-1/4 bg-transparent border-b border-zinc-600 py-2 px-1 outline-none focus:border-emerald-500 transition-colors placeholder-zinc-300 text-sm font-bold">
+                    <input type="text" id="task-input" placeholder="> 寫下你的任務內容..." class="w-3/4 bg-transparent border-b border-zinc-600 py-2 px-1 outline-none focus:border-emerald-500 transition-colors placeholder-zinc-300 text-lg font-bold">
                 </div>
-                <div class="text-[9px] text-zinc-700 text-center uppercase tracking-[0.3em]">Command: Enter to Commit</div>
+                <div id="input-hint" class="text-[9px] text-zinc-600 text-center uppercase tracking-[0.3em]">System: Commit Quest via Enter</div>
             </div>
         </div>
     </div>
 
-    <script>
+    <!-- 帳號彈窗 -->
+    <div id="modal" class="fixed inset-0 bg-black/95 z-50 hidden flex justify-center items-center p-6">
+        <div class="bg-zinc-950 border border-zinc-800 p-8 w-full max-w-sm rounded-lg flex flex-col gap-6">
+            <h2 class="text-xs uppercase tracking-[0.3em] text-zinc-500">Explorer Profile</h2>
+            <div id="user-info-box" class="flex items-center gap-4 hidden">
+                <img id="modal-avatar" src="" class="w-12 h-12 rounded-full border border-emerald-500" alt="Avatar">
+                <div class="flex flex-col">
+                    <span id="modal-name" class="text-sm font-bold text-white"></span>
+                    <span id="modal-email" class="text-[10px] text-zinc-500"></span>
+                </div>
+            </div>
+            <div class="flex flex-col gap-2">
+                <label class="text-[10px] text-zinc-700 uppercase">Your Unique ID</label>
+                <div id="uid-display" class="bg-zinc-900 p-3 text-[10px] break-all border border-zinc-800 font-mono text-emerald-500">Loading...</div>
+            </div>
+            <div id="google-login-section">
+                <button id="google-login-btn" class="w-full py-3 bg-white text-black text-xs font-bold uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-zinc-200 transition-colors">
+                    連結 Google 帳號
+                </button>
+            </div>
+            <button id="close-modal" class="w-full py-2 border border-zinc-700 hover:border-zinc-500 transition-all text-xs uppercase tracking-widest text-zinc-500">關閉彈窗</button>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, updateDoc, collection, onSnapshot, addDoc, deleteDoc, query, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'levelup-list-default';
+
         let state = {
+            user: null,
             level: 1,
             exp: 0,
             tasks: [],
-            viewMode: 'ACTIVE', // ACTIVE or HISTORY
-            assigneeFilter: 'ALL' // ALL or specific name
+            viewMode: 'DAILY', // DAILY, SPECIAL, HISTORY
+            unsubscribeTasks: null,
+            lastReset: null
         };
 
         const RANKS = ["空想家", "初學者", "執行者", "進階者", "實踐大師", "效率狂人", "時間旅者", "命運掌控者", "傳奇"];
@@ -148,29 +183,117 @@
         const taskInput = document.getElementById('task-input');
         const assigneeInput = document.getElementById('assignee-input');
         const taskContainer = document.getElementById('task-container');
-        const filterBar = document.getElementById('filter-bar');
         const levelDisplay = document.getElementById('level-display');
         const rankDisplay = document.getElementById('rank-display');
         const expBar = document.getElementById('exp-bar');
         const expText = document.getElementById('exp-text');
+        const modal = document.getElementById('modal');
+        const uidDisplay = document.getElementById('uid-display');
         const inputArea = document.getElementById('input-area');
+        const inputHint = document.getElementById('input-hint');
 
-        // 切換按鈕
-        const btnActive = document.getElementById('btn-mode-active');
-        const btnHistory = document.getElementById('btn-mode-history');
-
-        function loadData() {
-            const saved = localStorage.getItem('levelup_data_v4');
-            if (saved) {
-                state = JSON.parse(saved);
-                updateUI();
-                renderTasks();
+        const initAuth = async () => {
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                await signInWithCustomToken(auth, __initial_auth_token);
+            } else if (!auth.currentUser) {
+                await signInAnonymously(auth);
             }
-        }
+        };
 
-        function saveData() {
-            localStorage.setItem('levelup_data_v4', JSON.stringify(state));
-        }
+        onAuthStateChanged(auth, async (user) => {
+            if (user) {
+                state.user = user;
+                uidDisplay.innerText = user.uid;
+                
+                const avatar = document.getElementById('user-avatar');
+                const modalAvatar = document.getElementById('modal-avatar');
+                const modalName = document.getElementById('modal-name');
+                const modalEmail = document.getElementById('modal-email');
+                const userInfoBox = document.getElementById('user-info-box');
+                const googleSection = document.getElementById('google-login-section');
+
+                if (user.photoURL) {
+                    avatar.src = user.photoURL;
+                    avatar.classList.remove('hidden');
+                    modalAvatar.src = user.photoURL;
+                    modalName.innerText = user.displayName || "冒險者";
+                    modalEmail.innerText = user.email || "";
+                    userInfoBox.classList.remove('hidden');
+                    googleSection.classList.add('hidden');
+                    document.getElementById('profile-text').innerText = user.displayName.split(' ')[0];
+                } else {
+                    avatar.classList.add('hidden');
+                    userInfoBox.classList.add('hidden');
+                    googleSection.classList.remove('hidden');
+                    document.getElementById('profile-text').innerText = "個人檔案";
+                }
+
+                await initUserData();
+                checkDailyReset();
+                listenToTasks();
+            }
+        });
+
+        // 檢查每日 8 點刷新
+        const checkDailyReset = async () => {
+            if (!state.user) return;
+            const now = new Date();
+            const resetRef = doc(db, 'artifacts', appId, 'users', state.user.uid, 'profile', 'reset');
+            const resetDoc = await getDoc(resetRef);
+            
+            // 計算上一個早上 8 點的時間戳
+            let today8AM = new Date(now);
+            today8AM.setHours(8, 0, 0, 0);
+            if (now < today8AM) {
+                today8AM.setDate(today8AM.getDate() - 1);
+            }
+            
+            const lastReset = resetDoc.exists() ? resetDoc.data().timestamp : 0;
+            
+            if (lastReset < today8AM.getTime()) {
+                // 觸發刷新：將所有 DAILY 任務標記為未完成
+                const tasksColl = collection(db, 'artifacts', appId, 'users', state.user.uid, 'tasks');
+                onSnapshot(tasksColl, async (snapshot) => {
+                    const batch = writeBatch(db);
+                    let hasChanges = false;
+                    snapshot.docs.forEach(docSnap => {
+                        const data = docSnap.data();
+                        if (data.type === 'DAILY' && data.completed === true) {
+                            batch.update(docSnap.ref, { completed: false });
+                            hasChanges = true;
+                        }
+                    });
+                    if (hasChanges) await batch.commit();
+                }, { once: true });
+                
+                await setDoc(resetRef, { timestamp: now.getTime() });
+            }
+        };
+
+        const initUserData = async () => {
+            if (!state.user) return;
+            const userDocRef = doc(db, 'artifacts', appId, 'users', state.user.uid, 'profile', 'stats');
+            const userDoc = await getDoc(userDocRef);
+            if (!userDoc.exists()) {
+                await setDoc(userDocRef, { level: 1, exp: 0 });
+                state.level = 1; state.exp = 0;
+            } else {
+                const data = userDoc.data();
+                state.level = data.level || 1;
+                state.exp = data.exp || 0;
+            }
+            updateUI();
+        };
+
+        const listenToTasks = () => {
+            if (!state.user) return;
+            if (state.unsubscribeTasks) state.unsubscribeTasks();
+            const tasksColl = collection(db, 'artifacts', appId, 'users', state.user.uid, 'tasks');
+            state.unsubscribeTasks = onSnapshot(tasksColl, (snapshot) => {
+                state.tasks = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                renderTasks();
+            });
+        };
 
         function updateUI() {
             const expToNext = state.level * 100;
@@ -181,138 +304,111 @@
             const rankIndex = Math.min(Math.floor(state.level / 5), RANKS.length - 1);
             rankDisplay.innerText = RANKS[rankIndex];
             
-            // 更新按鈕樣式
-            btnActive.className = `mode-btn text-xs font-bold pb-2 tracking-widest uppercase ${state.viewMode === 'ACTIVE' ? 'active' : 'text-zinc-600'}`;
-            btnHistory.className = `mode-btn text-xs font-bold pb-2 tracking-widest uppercase ${state.viewMode === 'HISTORY' ? 'active' : 'text-zinc-600'}`;
-            
-            // 隱藏/顯示輸入區域
-            inputArea.style.display = state.viewMode === 'ACTIVE' ? 'flex' : 'none';
-            
-            renderFilters();
-        }
-
-        function renderFilters() {
-            // 只抓取目前模式下存在的負責人
-            const relevantTasks = state.tasks.filter(t => state.viewMode === 'ACTIVE' ? !t.completed : t.completed);
-            const assignees = [...new Set(relevantTasks.map(t => t.assignee).filter(a => a))];
-            
-            filterBar.innerHTML = '';
-            const filters = [{ id: 'ALL', label: '全部' }, ...assignees.map(name => ({ id: name, label: `@${name}` }))];
-
-            filters.forEach(f => {
-                const btn = document.createElement('button');
-                btn.className = `filter-chip px-4 py-1.5 text-[10px] uppercase tracking-wider rounded-full whitespace-nowrap ${state.assigneeFilter === f.id ? 'active' : 'text-zinc-600 border-zinc-900'}`;
-                btn.innerText = f.label;
-                btn.onclick = () => {
-                    state.assigneeFilter = f.id;
-                    renderFilters();
-                    renderTasks();
-                };
-                filterBar.appendChild(btn);
+            // 更新導覽列樣式
+            ['daily', 'special', 'history'].forEach(mode => {
+                const btn = document.getElementById(`btn-mode-${mode}`);
+                const isActive = state.viewMode === mode.toUpperCase();
+                btn.className = `mode-btn text-[10px] font-bold pb-3 tracking-widest uppercase ${isActive ? 'active' : 'text-zinc-600'}`;
             });
+
+            // 歷史紀錄分頁隱藏輸入框
+            if (state.viewMode === 'HISTORY') {
+                inputArea.style.display = 'none';
+            } else {
+                inputArea.style.display = 'flex';
+                taskInput.placeholder = state.viewMode === 'DAILY' ? "> 新增日常任務內容..." : "> 新增特別任務內容...";
+                inputHint.innerText = `Current Mode: ${state.viewMode} TASK`;
+            }
         }
 
         function renderTasks() {
             taskContainer.innerHTML = '';
+            let filtered = [];
             
-            // 1. 根據 進行中/歷史 篩選
-            let filtered = state.tasks.filter(t => state.viewMode === 'ACTIVE' ? !t.completed : t.completed);
-
-            // 2. 根據 負責人 篩選
-            if (state.assigneeFilter !== 'ALL') {
-                filtered = filtered.filter(t => t.assignee === state.assigneeFilter);
+            if (state.viewMode === 'DAILY') {
+                filtered = state.tasks.filter(t => t.type === 'DAILY' && !t.completed);
+            } else if (state.viewMode === 'SPECIAL') {
+                filtered = state.tasks.filter(t => t.type === 'SPECIAL' && !t.completed);
+            } else if (state.viewMode === 'HISTORY') {
+                filtered = state.tasks.filter(t => t.type === 'SPECIAL' && t.completed);
             }
 
-            // 3. 排序 (歷史模式下按完成時間倒序)
             filtered.sort((a, b) => b.timestamp - a.timestamp);
 
             if (filtered.length === 0) {
-                const msg = state.viewMode === 'ACTIVE' ? '目前沒有任務，輸入新任務來開始冒險' : '歷史紀錄是空的';
-                taskContainer.innerHTML = `<div class="py-20 text-center text-zinc-800 text-[10px] uppercase tracking-widest leading-relaxed">${msg}</div>`;
+                taskContainer.innerHTML = `<div class="py-20 text-center text-zinc-800 text-[10px] uppercase tracking-widest leading-relaxed">此分頁目前沒有任務</div>`;
                 return;
             }
 
             filtered.forEach((task) => {
-                const originalIndex = state.tasks.findIndex(t => t.id === task.id);
                 const div = document.createElement('div');
                 div.className = `task-item py-6 px-1 flex justify-between items-center cursor-pointer group`;
                 
                 const assigneeDisplay = task.assignee ? `<span class="text-emerald-500/50 mr-2 text-[10px] font-bold">@${task.assignee.toUpperCase()}</span>` : '';
-                const taskTextClass = task.completed ? 'completed-text' : '';
                 
                 div.innerHTML = `
-                    <div class="flex-1">
-                        <div class="text-base ${taskTextClass} transition-all">
-                            ${assigneeDisplay}
-                            <span>${task.text}</span>
+                    <div class="flex-1" onclick="handleTaskComplete('${task.id}', event, ${task.completed})">
+                        <div class="text-base ${task.completed ? 'completed-text' : ''} transition-all">
+                            ${assigneeDisplay}<span>${task.text}</span>
                         </div>
                     </div>
-                    <div class="flex flex-col items-end gap-1">
-                        <span class="text-[9px] text-zinc-800 uppercase tracking-tighter opacity-0 group-hover:opacity-100 transition-opacity">
-                            ${task.completed ? '[ DELETE ]' : '[ COMPLETE ]'}
-                        </span>
-                    </div>
+                    <button class="p-2 text-zinc-800 hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100" onclick="handleTaskDelete('${task.id}', event)">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                    </button>
                 `;
-                
-                div.onclick = (e) => {
-                    if (!task.completed) {
-                        completeTask(originalIndex, e);
-                    } else {
-                        deleteTask(originalIndex);
-                    }
-                };
-                
                 taskContainer.appendChild(div);
             });
         }
 
-        function addNewTask() {
+        // 任務完成處理
+        window.handleTaskComplete = async (id, event, isCompleted) => {
+            if (!state.user || isCompleted) return;
+            const task = state.tasks.find(t => t.id === id);
+            if (!task) return;
+
+            const taskRef = doc(db, 'artifacts', appId, 'users', state.user.uid, 'tasks', id);
+            await updateDoc(taskRef, { completed: true, timestamp: Date.now() });
+            
+            showXpGain(event.clientX, event.clientY);
+            await gainExp(10);
+        };
+
+        // 任務刪除處理 (不給 EXP)
+        window.handleTaskDelete = async (id, event) => {
+            event.stopPropagation();
+            if (!state.user) return;
+            await deleteDoc(doc(db, 'artifacts', appId, 'users', state.user.uid, 'tasks', id));
+        };
+
+        async function addNewTask() {
+            if (!state.user || state.viewMode === 'HISTORY') return;
             const text = taskInput.value.trim();
             const assignee = assigneeInput.value.trim().replace('@', '');
             if (text !== '') {
-                state.tasks.push({
-                    text: text,
-                    assignee: assignee || null,
-                    completed: false,
-                    id: Date.now(),
+                await addDoc(collection(db, 'artifacts', appId, 'users', state.user.uid, 'tasks'), {
+                    text, 
+                    assignee: assignee || null, 
+                    type: state.viewMode, // 根據目前分頁自動分類
+                    completed: false, 
                     timestamp: Date.now()
                 });
                 taskInput.value = '';
                 assigneeInput.value = '';
-                saveData();
-                updateUI();
-                renderTasks();
             }
         }
 
-        function completeTask(index, event) {
-            state.tasks[index].completed = true;
-            state.tasks[index].timestamp = Date.now(); // 更新時間戳記用於排序
-            state.totalCompleted++;
-            showXpGain(event.clientX, event.clientY);
-            gainExp(10);
-            saveData();
-            setTimeout(() => {
-                updateUI();
-                renderTasks();
-            }, 300);
-        }
-
-        function deleteTask(index) {
-            state.tasks.splice(index, 1);
-            saveData();
-            updateUI();
-            renderTasks();
-        }
-
-        function gainExp(amount) {
+        async function gainExp(amount) {
             state.exp += amount;
-            const expToNext = state.level * 100;
+            let currentLevel = state.level;
+            const expToNext = currentLevel * 100;
             if (state.exp >= expToNext) {
-                state.level++;
-                state.exp = state.exp - expToNext;
+                currentLevel++;
+                state.exp -= expToNext;
                 triggerLevelUpEffect();
             }
+            state.level = currentLevel;
+            const userDocRef = doc(db, 'artifacts', appId, 'users', state.user.uid, 'profile', 'stats');
+            await updateDoc(userDocRef, { level: state.level, exp: state.exp });
             updateUI();
         }
 
@@ -331,33 +427,16 @@
             setTimeout(() => document.body.classList.remove('level-up-flash'), 500);
         }
 
-        // 切換邏輯
-        btnActive.onclick = () => {
-            state.viewMode = 'ACTIVE';
-            state.assigneeFilter = 'ALL';
-            updateUI();
-            renderTasks();
-        };
-        btnHistory.onclick = () => {
-            state.viewMode = 'HISTORY';
-            state.assigneeFilter = 'ALL';
-            updateUI();
-            renderTasks();
-        };
+        // 分頁切換事件
+        document.getElementById('btn-mode-daily').onclick = () => { state.viewMode = 'DAILY'; updateUI(); renderTasks(); };
+        document.getElementById('btn-mode-special').onclick = () => { state.viewMode = 'SPECIAL'; updateUI(); renderTasks(); };
+        document.getElementById('btn-mode-history').onclick = () => { state.viewMode = 'HISTORY'; updateUI(); renderTasks(); };
+        
+        document.getElementById('account-btn').onclick = () => modal.classList.remove('hidden');
+        document.getElementById('close-modal').onclick = () => modal.classList.add('hidden');
+        [taskInput, assigneeInput].forEach(i => i.onkeydown = (e) => e.key === 'Enter' && addNewTask());
 
-        [taskInput, assigneeInput].forEach(input => {
-            input.onkeydown = (e) => { if (e.key === 'Enter') addNewTask(); };
-        });
-
-        loadData();
-        if (state.tasks.length === 0) {
-            state.tasks = [
-                { text: "點擊任務標記為完成", assignee: "SYSTEM", completed: false, id: 1, timestamp: Date.now() },
-                { text: "在歷史紀錄中查看已完成事項", assignee: "SYSTEM", completed: true, id: 2, timestamp: Date.now() - 1000 }
-            ];
-            updateUI();
-            renderTasks();
-        }
+        initAuth();
     </script>
 </body>
 </html>
