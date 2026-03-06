@@ -86,7 +86,7 @@
                     <h1 id="connection-status" class="text-[10px] uppercase tracking-[0.3em] text-emerald-500 font-bold mb-1">我獨自升級</h1>
                     <div class="flex items-baseline gap-2">
                         <span class="text-2xl font-bold">LV.<span id="level-display">--</span></span>
-                        <span class="text-sm text-emerald-500 font-bold" id="rank-display">Connecting...</span>
+                        <span class="text-sm text-emerald-500 font-bold" id="rank-display">初始化中...</span>
                     </div>
                 </div>
                 <div class="flex flex-col items-end gap-1">
@@ -97,12 +97,11 @@
                     <span class="text-[10px] text-zinc-500 font-bold">EXP <span id="exp-text">0/100</span></span>
                 </div>
             </div>
-            <!-- 經驗值條 -->
             <div class="w-full h-1 bg-zinc-900 overflow-hidden mb-6">
                 <div id="exp-bar" class="h-full bg-emerald-500 transition-all duration-700 ease-in-out" style="width: 0%"></div>
             </div>
 
-            <!-- 分頁導覽列 -->
+            <!-- 分頁導覽 -->
             <div class="flex border-b border-zinc-900">
                 <button id="btn-mode-daily" class="mode-btn active text-[10px] font-bold pb-3 tracking-widest uppercase">日常任務</button>
                 <button id="btn-mode-special" class="mode-btn text-[10px] font-bold pb-3 tracking-widest uppercase text-zinc-600">特別任務</button>
@@ -110,14 +109,14 @@
             </div>
         </div>
 
-        <!-- 任務列表容器 -->
+        <!-- 任務清單 -->
         <div id="task-container" class="flex flex-col min-h-[300px]">
             <div class="flex justify-center py-20" id="initial-loader">
                 <div class="loader"></div>
             </div>
         </div>
 
-        <!-- 底部輸入區域 -->
+        <!-- 輸入框 -->
         <div id="input-area" class="fixed bottom-0 left-0 w-full flex justify-center p-6 bg-gradient-to-t from-black via-black to-transparent">
             <div class="w-full max-w-md flex flex-col gap-4">
                 <div class="flex gap-3">
@@ -133,6 +132,7 @@
     <div id="modal" class="fixed inset-0 bg-black/95 z-50 hidden flex justify-center items-center p-6">
         <div class="bg-zinc-950 border border-zinc-800 p-8 w-full max-w-sm rounded-lg flex flex-col gap-6">
             <h2 class="text-xs uppercase tracking-[0.3em] text-zinc-500">Explorer Profile</h2>
+            <div id="storage-mode-info" class="text-[10px] text-emerald-500 font-mono">系統運行中...</div>
             <div id="user-info-box" class="flex items-center gap-4 hidden">
                 <img id="modal-avatar" src="" class="w-12 h-12 rounded-full border border-emerald-500" alt="Avatar">
                 <div class="flex flex-col">
@@ -142,8 +142,7 @@
             </div>
             <div id="google-login-section">
                 <button id="google-login-btn" class="w-full py-3 bg-white text-black text-xs font-bold uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-zinc-200 transition-colors">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24"><path fill="currentColor" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="currentColor" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="currentColor" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"/><path fill="currentColor" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
-                    連結 Google 帳號
+                    連結 Google 帳號 (需雲端權限)
                 </button>
             </div>
             <button id="close-modal" class="w-full py-2 border border-zinc-700 hover:border-zinc-500 transition-all text-xs uppercase tracking-widest text-zinc-500">關閉</button>
@@ -155,9 +154,7 @@
         import { getAuth, signInAnonymously, onAuthStateChanged, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { getFirestore, doc, setDoc, getDoc, updateDoc, collection, onSnapshot, addDoc, deleteDoc, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-        // ==========================================
-        // Firebase 配置 (已套用你的專屬金鑰)
-        // ==========================================
+        // Firebase 配置
         const firebaseConfig = {
             apiKey: "AIzaSyDsHTkKoQPUTqrexf9gA3RrLVwohCAv4eg",
             authDomain: "to-do-list-ec431.firebaseapp.com",
@@ -166,7 +163,6 @@
             messagingSenderId: "198683619497",
             appId: "1:198683619497:web:deeb9b739ae52a597679b8"
         };
-        // ==========================================
 
         let db, auth;
         let isCloudMode = false;
@@ -184,95 +180,68 @@
         const connectionStatus = document.getElementById('connection-status');
 
         const startApp = async () => {
+            // 設定一個超時時間，如果 3 秒內沒連上雲端就換在地模式
+            const cloudTimeout = setTimeout(() => {
+                if (!state.user && !isCloudMode) switchToLocal();
+            }, 3000);
+
             try {
                 const app = initializeApp(firebaseConfig);
                 auth = getAuth(app);
                 db = getFirestore(app);
-                isCloudMode = true;
-                connectionStatus.innerText = "我獨自升級 [Cloud]";
-                initCloudAuth();
-            } catch (e) {
-                console.error("Config Error", e);
-                connectionStatus.innerText = "我獨自升級 [Local]";
-                loadLocalData();
-            }
-        };
-
-        const initCloudAuth = () => {
-            onAuthStateChanged(auth, async (user) => {
-                if (user) {
-                    state.user = user;
-                    const avatar = document.getElementById('user-avatar');
-                    const modalAvatar = document.getElementById('modal-avatar');
-                    const modalName = document.getElementById('modal-name');
-                    const modalEmail = document.getElementById('modal-email');
-                    const userInfoBox = document.getElementById('user-info-box');
-                    const googleSection = document.getElementById('google-login-section');
-
-                    if (user.photoURL) {
-                        avatar.src = user.photoURL;
-                        avatar.classList.remove('hidden');
-                        modalAvatar.src = user.photoURL;
-                        modalName.innerText = user.displayName || "冒險者";
-                        modalEmail.innerText = user.email || "";
-                        userInfoBox.classList.remove('hidden');
-                        googleSection.classList.add('hidden');
-                        document.getElementById('profile-text').innerText = (user.displayName || "Explorer").split(' ')[0];
-                    } else {
-                        avatar.classList.add('hidden');
-                        userInfoBox.classList.add('hidden');
-                        googleSection.classList.remove('hidden');
-                        document.getElementById('profile-text').innerText = "個人檔案";
-                    }
-
-                    await checkDailyReset();
-                    await loadCloudStats();
-                    listenToCloudTasks();
-                } else {
-                    signInAnonymously(auth);
-                }
-            });
-        };
-
-        const checkDailyReset = async () => {
-            if (!isCloudMode || !state.user) return;
-            const now = new Date();
-            let target8AM = new Date(now);
-            target8AM.setHours(8, 0, 0, 0);
-            if (now < target8AM) target8AM.setDate(target8AM.getDate() - 1);
-            
-            const resetRef = doc(db, 'levelup_users', state.user.uid, 'profile', 'reset');
-            const resetSnap = await getDoc(resetRef);
-            const lastReset = resetSnap.exists() ? resetSnap.data().timestamp : 0;
-
-            if (lastReset < target8AM.getTime()) {
-                const tasksColl = collection(db, 'levelup_users', state.user.uid, 'tasks');
-                onSnapshot(tasksColl, async (snap) => {
-                    const batch = writeBatch(db);
-                    let changed = false;
-                    snap.docs.forEach(d => {
-                        const data = d.data();
-                        if (data.type === 'DAILY' && data.completed) {
-                            batch.update(d.ref, { completed: false });
-                            changed = true;
+                
+                onAuthStateChanged(auth, async (user) => {
+                    clearTimeout(cloudTimeout);
+                    if (user) {
+                        isCloudMode = true;
+                        state.user = user;
+                        connectionStatus.innerText = "我獨自升級 [Cloud]";
+                        document.getElementById('storage-mode-info').innerText = "Mode: Google Cloud Active";
+                        
+                        if (user.photoURL) {
+                            document.getElementById('user-avatar').src = user.photoURL;
+                            document.getElementById('user-avatar').classList.remove('hidden');
+                            document.getElementById('user-info-box').classList.remove('hidden');
+                            document.getElementById('modal-avatar').src = user.photoURL;
+                            document.getElementById('modal-name').innerText = user.displayName;
+                            document.getElementById('modal-email').innerText = user.email;
+                            document.getElementById('google-login-section').classList.add('hidden');
+                            document.getElementById('profile-text').innerText = user.displayName.split(' ')[0];
                         }
-                    });
-                    if (changed) await batch.commit();
-                    await setDoc(resetRef, { timestamp: Date.now() });
-                }, { once: true });
+                        
+                        await checkDailyReset();
+                        await loadCloudStats();
+                        listenToCloudTasks();
+                    } else {
+                        signInAnonymously(auth).catch(switchToLocal);
+                    }
+                });
+            } catch (e) {
+                switchToLocal();
             }
         };
+
+        function switchToLocal() {
+            isCloudMode = false;
+            connectionStatus.innerText = "我獨自升級 [Local]";
+            document.getElementById('storage-mode-info').innerText = "Mode: Local Storage (Offline)";
+            document.getElementById('google-login-section').classList.add('hidden');
+            loadLocalData();
+            checkDailyResetLocal();
+        }
 
         const loadCloudStats = async () => {
-            const docRef = doc(db, 'levelup_users', state.user.uid);
-            const snap = await getDoc(docRef);
-            if (snap.exists()) {
-                state.level = snap.data().level || 1;
-                state.exp = snap.data().exp || 0;
-            } else {
-                await setDoc(docRef, { level: 1, exp: 0 });
-            }
-            updateUI();
+            try {
+                const docRef = doc(db, 'levelup_users', state.user.uid);
+                const snap = await getDoc(docRef);
+                if (snap.exists()) {
+                    state.level = snap.data().level || 1;
+                    state.exp = snap.data().exp || 0;
+                } else {
+                    await setDoc(docRef, { level: 1, exp: 0 });
+                }
+                updateUI();
+            } catch (e) { switchToLocal(); }
         };
 
         const listenToCloudTasks = () => {
@@ -280,18 +249,55 @@
             state.unsubscribeTasks = onSnapshot(coll, (snap) => {
                 state.tasks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
                 renderTasks();
-            });
+            }, (err) => switchToLocal());
         };
 
         const loadLocalData = () => {
-            const saved = JSON.parse(localStorage.getItem('levelup_v9') || '{"level":1,"exp":0,"tasks":[]}');
+            const saved = JSON.parse(localStorage.getItem('levelup_v11') || '{"level":1,"exp":0,"tasks":[]}');
             state.level = saved.level; state.exp = saved.exp; state.tasks = saved.tasks;
             updateUI(); renderTasks();
         };
 
         const saveLocal = () => {
             if (isCloudMode) return;
-            localStorage.setItem('levelup_v9', JSON.stringify({ level: state.level, exp: state.exp, tasks: state.tasks }));
+            localStorage.setItem('levelup_v11', JSON.stringify({ level: state.level, exp: state.exp, tasks: state.tasks }));
+        };
+
+        const checkDailyReset = async () => {
+            const now = new Date();
+            let target = new Date(now);
+            target.setHours(8, 0, 0, 0);
+            if (now < target) target.setDate(target.getDate() - 1);
+            
+            if (isCloudMode) {
+                const resetRef = doc(db, 'levelup_users', state.user.uid, 'profile', 'reset');
+                const snap = await getDoc(resetRef);
+                const last = snap.exists() ? snap.data().timestamp : 0;
+                if (last < target.getTime()) {
+                    const batch = writeBatch(db);
+                    state.tasks.forEach(t => {
+                        if (t.type === 'DAILY' && t.completed) {
+                            batch.update(doc(db, 'levelup_users', state.user.uid, 'tasks', t.id), { completed: false });
+                        }
+                    });
+                    await batch.commit();
+                    await setDoc(resetRef, { timestamp: Date.now() });
+                }
+            }
+        };
+
+        const checkDailyResetLocal = () => {
+            const now = new Date();
+            let target = new Date(now);
+            target.setHours(8, 0, 0, 0);
+            if (now < target) target.setDate(target.getDate() - 1);
+            
+            const last = parseInt(localStorage.getItem('levelup_last_reset') || '0');
+            if (last < target.getTime()) {
+                state.tasks.forEach(t => { if (t.type === 'DAILY') t.completed = false; });
+                localStorage.setItem('levelup_last_reset', Date.now().toString());
+                saveLocal(); renderTasks();
+            }
         };
 
         function updateUI() {
@@ -300,44 +306,26 @@
             expBar.style.width = `${(state.exp / next) * 100}%`;
             expText.innerText = `${state.exp}/${next}`;
             rankDisplay.innerText = RANKS[Math.min(Math.floor(state.level / 5), RANKS.length - 1)];
-            
-            ['daily', 'special', 'history'].forEach(m => {
-                const btn = document.getElementById(`btn-mode-${m}`);
-                btn.className = `mode-btn text-[10px] font-bold pb-3 tracking-widest uppercase ${state.viewMode === m.toUpperCase() ? 'active' : 'text-zinc-600'}`;
-            });
-            
+            ['daily', 'special', 'history'].forEach(m => document.getElementById(`btn-mode-${m}`).className = `mode-btn text-[10px] font-bold pb-3 tracking-widest uppercase ${state.viewMode === m.toUpperCase() ? 'active' : 'text-zinc-600'}`);
             document.getElementById('input-area').style.display = state.viewMode === 'HISTORY' ? 'none' : 'flex';
-            taskInput.placeholder = state.viewMode === 'DAILY' ? "> 新增日常任務內容..." : "> 新增特別任務內容...";
         }
 
         function renderTasks() {
             taskContainer.innerHTML = '';
-            let filtered = state.tasks.filter(t => {
+            let f = state.tasks.filter(t => {
                 if (state.viewMode === 'DAILY') return t.type === 'DAILY' && !t.completed;
                 if (state.viewMode === 'SPECIAL') return t.type === 'SPECIAL' && !t.completed;
                 return t.type === 'SPECIAL' && t.completed;
             });
-            
-            filtered.sort((a,b) => b.timestamp - a.timestamp);
-            
-            if (!filtered.length) { 
-                taskContainer.innerHTML = `<div class="py-20 text-center text-zinc-800 text-[10px] uppercase tracking-widest leading-relaxed">此分頁目前沒有任務</div>`; 
-                return; 
-            }
-            
-            filtered.forEach(t => {
+            f.sort((a,b) => b.timestamp - a.timestamp);
+            if (!f.length) { taskContainer.innerHTML = `<div class="py-20 text-center text-zinc-800 text-[10px] uppercase">目前無相關任務</div>`; return; }
+            f.forEach(t => {
                 const d = document.createElement('div');
                 d.className = 'task-item py-6 px-1 flex justify-between items-center cursor-pointer group';
-                d.innerHTML = `
-                    <div class="flex-1" onclick="completeTask('${t.id}', event, ${t.completed})">
-                        <div class="text-base ${t.completed?'completed-text':''} transition-all">
-                            ${t.assignee?`<span class="text-emerald-500/50 mr-2 text-[10px] font-bold">@${t.assignee.toUpperCase()}</span>`:''}
-                            <span>${t.text}</span>
-                        </div>
-                    </div>
+                d.innerHTML = `<div class="flex-1" onclick="completeTask('${t.id}', event, ${t.completed})"><div class="text-base ${t.completed?'completed-text':''}">
+                    ${t.assignee?`<span class="text-emerald-500/50 mr-2 text-[10px] font-bold">@${t.assignee.toUpperCase()}</span>`:''}<span>${t.text}</span></div></div>
                     <button class="p-2 text-zinc-800 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all" onclick="deleteTask('${t.id}', event)">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                    </button>`;
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg></button>`;
                 taskContainer.appendChild(d);
             });
         }
@@ -347,9 +335,7 @@
             if (isCloudMode) {
                 await updateDoc(doc(db, 'levelup_users', state.user.uid, 'tasks', id), { completed: true, timestamp: Date.now() });
             } else {
-                const i = state.tasks.findIndex(t => t.id === id); 
-                state.tasks[i].completed = true; 
-                state.tasks[i].timestamp = Date.now();
+                const i = state.tasks.findIndex(t => t.id === id); state.tasks[i].completed = true; state.tasks[i].timestamp = Date.now();
                 renderTasks(); saveLocal();
             }
             showXp(e.clientX, e.clientY); gainExp(10);
@@ -357,60 +343,30 @@
 
         window.deleteTask = async (id, e) => {
             e.stopPropagation();
-            if (isCloudMode) {
-                await deleteDoc(doc(db, 'levelup_users', state.user.uid, 'tasks', id));
-            } else {
-                state.tasks = state.tasks.filter(t => t.id !== id); 
-                renderTasks(); saveLocal();
-            }
+            if (isCloudMode) await deleteDoc(doc(db, 'levelup_users', state.user.uid, 'tasks', id));
+            else { state.tasks = state.tasks.filter(t => t.id !== id); renderTasks(); saveLocal(); }
         };
 
         async function addNewTask() {
-            const txt = taskInput.value.trim(); 
-            const asg = assigneeInput.value.trim().replace('@','');
+            const txt = taskInput.value.trim(); const asg = assigneeInput.value.trim().replace('@','');
             if (!txt || state.viewMode === 'HISTORY') return;
-            
-            const newTask = { 
-                text: txt, 
-                assignee: asg||null, 
-                type: state.viewMode, 
-                completed: false, 
-                timestamp: Date.now() 
-            };
-            
-            if (isCloudMode) {
-                await addDoc(collection(db, 'levelup_users', state.user.uid, 'tasks'), newTask);
-            } else {
-                newTask.id = Date.now().toString(); 
-                state.tasks.push(newTask); 
-                renderTasks(); saveLocal();
-            }
+            const newTask = { text: txt, assignee: asg||null, type: state.viewMode, completed: false, timestamp: Date.now() };
+            if (isCloudMode) await addDoc(collection(db, 'levelup_users', state.user.uid, 'tasks'), newTask);
+            else { newTask.id = Date.now().toString(); state.tasks.push(newTask); renderTasks(); saveLocal(); }
             taskInput.value = ''; assigneeInput.value = '';
         }
 
         async function gainExp(amt) {
             state.exp += amt;
-            let next = state.level * 100;
-            if (state.exp >= next) {
-                state.exp -= next;
-                state.level++;
-                document.body.classList.add('level-up-flash');
-                setTimeout(()=>document.body.classList.remove('level-up-flash'), 500);
-            }
-            if (isCloudMode) {
-                await updateDoc(doc(db, 'levelup_users', state.user.uid), { level: state.level, exp: state.exp });
-            } else {
-                saveLocal();
-            }
+            if (state.exp >= state.level * 100) { state.exp -= state.level * 100; state.level++; document.body.classList.add('level-up-flash'); setTimeout(()=>document.body.classList.remove('level-up-flash'), 500); }
+            if (isCloudMode) await updateDoc(doc(db, 'levelup_users', state.user.uid), { level: state.level, exp: state.exp });
+            else saveLocal();
             updateUI();
         }
 
         function showXp(x, y) {
-            const s = document.createElement('span'); 
-            s.innerText = '+10 XP'; s.className = 'xp-float'; 
-            s.style.left = `${x}px`; s.style.top = `${y}px`;
-            document.body.appendChild(s); 
-            setTimeout(() => s.remove(), 1000);
+            const s = document.createElement('span'); s.innerText = '+10 XP'; s.className = 'xp-float'; s.style.left = `${x}px`; s.style.top = `${y}px`;
+            document.body.appendChild(s); setTimeout(() => s.remove(), 1000);
         }
 
         document.getElementById('btn-mode-daily').onclick = () => { state.viewMode = 'DAILY'; updateUI(); renderTasks(); };
@@ -419,7 +375,6 @@
         document.getElementById('account-btn').onclick = () => modal.classList.remove('hidden');
         document.getElementById('close-modal').onclick = () => modal.classList.add('hidden');
         document.getElementById('google-login-btn').onclick = () => signInWithPopup(auth, new GoogleAuthProvider());
-        
         [taskInput, assigneeInput].forEach(i => i.onkeydown = (e) => e.key === 'Enter' && addNewTask());
 
         startApp();
