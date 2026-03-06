@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>進化清單 | LevelUp List</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;700&display=swap');
+        
+        body {
+            font-family: 'JetBrains Mono', 'Courier New', monospace;
+            background-color: #000;
+            color: #fff;
+            overflow-x: hidden;
+        }
+
+        .task-item {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            border-bottom: 1px solid #222;
+        }
+
+        .task-item:hover {
+            background: #111;
+        }
+
+        .completed-text {
+            text-decoration: line-through;
+            color: #444;
+        }
+
+        .xp-float {
+            position: absolute;
+            animation: floatUp 1s ease-out forwards;
+            pointer-events: none;
+            color: #10b981;
+            font-weight: bold;
+            z-index: 50;
+        }
+
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translateY(0); }
+            100% { opacity: 0; transform: translateY(-40px); }
+        }
+
+        .level-up-flash {
+            animation: flash 0.5s ease-out;
+        }
+
+        @keyframes flash {
+            0% { background: transparent; }
+            50% { background: #10b98133; }
+            100% { background: transparent; }
+        }
+
+        .filter-chip {
+            transition: all 0.2s;
+            border: 1px solid #333;
+        }
+
+        .filter-chip.active {
+            background: #fff;
+            color: #000;
+            border-color: #fff;
+        }
+
+        .mode-btn {
+            transition: all 0.3s;
+            border-bottom: 2px solid transparent;
+        }
+
+        .mode-btn.active {
+            color: #10b981;
+            border-bottom-color: #10b981;
+        }
+
+        /* 隱藏捲軸 */
+        ::-webkit-scrollbar { width: 0px; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+<body class="flex justify-center items-start min-h-screen pt-8 px-4 pb-32">
+
+    <div id="app" class="w-full max-w-md flex flex-col gap-6">
+        <!-- 頂部狀態欄 (HUD) -->
+        <div class="sticky top-0 bg-black pt-4 z-20">
+            <div class="flex justify-between items-end mb-2">
+                <div>
+                    <h1 class="text-[10px] uppercase tracking-[0.3em] text-zinc-600 mb-1">System Status</h1>
+                    <div class="flex items-baseline gap-2">
+                        <span class="text-2xl font-bold">LV.<span id="level-display">1</span></span>
+                        <span class="text-sm text-emerald-500 font-bold" id="rank-display">空想家</span>
+                    </div>
+                </div>
+                <div class="text-right">
+                    <span class="text-[10px] text-zinc-500 font-bold">EXP <span id="exp-text">0/100</span></span>
+                </div>
+            </div>
+            <!-- 進度條 -->
+            <div class="w-full h-1 bg-zinc-900 overflow-hidden mb-6">
+                <div id="exp-bar" class="h-full bg-emerald-500 transition-all duration-700 ease-in-out" style="width: 0%"></div>
+            </div>
+
+            <!-- 模式切換 (Mode Toggle) -->
+            <div class="flex gap-6 mb-4 border-b border-zinc-900">
+                <button id="btn-mode-active" class="mode-btn active text-xs font-bold pb-2 tracking-widest uppercase">進行中</button>
+                <button id="btn-mode-history" class="mode-btn text-xs font-bold pb-2 tracking-widest uppercase text-zinc-600">歷史紀錄</button>
+            </div>
+
+            <!-- 負責人篩選 (Assignee Filter) -->
+            <div id="filter-bar" class="flex gap-2 overflow-x-auto pb-4 no-scrollbar">
+                <!-- 動態插入篩選標籤 -->
+            </div>
+        </div>
+
+        <!-- 任務列表 -->
+        <div id="task-container" class="flex flex-col min-h-[300px]">
+            <!-- 任務會動態插入於此 -->
+        </div>
+
+        <!-- 底部輸入區域 (僅在進行中模式顯示) -->
+        <div id="input-area" class="fixed bottom-0 left-0 w-full flex justify-center p-6 bg-gradient-to-t from-black via-black to-transparent">
+            <div class="w-full max-w-md flex flex-col gap-3">
+                <div class="flex gap-3">
+                    <input type="text" id="assignee-input" 
+                        placeholder="@負責人" 
+                        class="w-1/4 bg-transparent border-b border-zinc-800 py-2 px-1 outline-none focus:border-emerald-500 transition-colors placeholder-zinc-800 text-xs">
+                    <input type="text" id="task-input" 
+                        placeholder="> 撰寫新任務..." 
+                        class="w-3/4 bg-transparent border-b border-zinc-800 py-2 px-1 outline-none focus:border-emerald-500 transition-colors placeholder-zinc-800 text-base">
+                </div>
+                <div class="text-[9px] text-zinc-700 text-center uppercase tracking-[0.3em]">Command: Enter to Commit</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let state = {
+            level: 1,
+            exp: 0,
+            tasks: [],
+            viewMode: 'ACTIVE', // ACTIVE or HISTORY
+            assigneeFilter: 'ALL' // ALL or specific name
+        };
+
+        const RANKS = ["空想家", "初學者", "執行者", "進階者", "實踐大師", "效率狂人", "時間旅者", "命運掌控者", "傳奇"];
+
+        const taskInput = document.getElementById('task-input');
+        const assigneeInput = document.getElementById('assignee-input');
+        const taskContainer = document.getElementById('task-container');
+        const filterBar = document.getElementById('filter-bar');
+        const levelDisplay = document.getElementById('level-display');
+        const rankDisplay = document.getElementById('rank-display');
+        const expBar = document.getElementById('exp-bar');
+        const expText = document.getElementById('exp-text');
+        const inputArea = document.getElementById('input-area');
+
+        // 切換按鈕
+        const btnActive = document.getElementById('btn-mode-active');
+        const btnHistory = document.getElementById('btn-mode-history');
+
+        function loadData() {
+            const saved = localStorage.getItem('levelup_data_v4');
+            if (saved) {
+                state = JSON.parse(saved);
+                updateUI();
+                renderTasks();
+            }
+        }
+
+        function saveData() {
+            localStorage.setItem('levelup_data_v4', JSON.stringify(state));
+        }
+
+        function updateUI() {
+            const expToNext = state.level * 100;
+            const progress = (state.exp / expToNext) * 100;
+            levelDisplay.innerText = state.level;
+            expBar.style.width = `${progress}%`;
+            expText.innerText = `${state.exp}/${expToNext}`;
+            const rankIndex = Math.min(Math.floor(state.level / 5), RANKS.length - 1);
+            rankDisplay.innerText = RANKS[rankIndex];
+            
+            // 更新按鈕樣式
+            btnActive.className = `mode-btn text-xs font-bold pb-2 tracking-widest uppercase ${state.viewMode === 'ACTIVE' ? 'active' : 'text-zinc-600'}`;
+            btnHistory.className = `mode-btn text-xs font-bold pb-2 tracking-widest uppercase ${state.viewMode === 'HISTORY' ? 'active' : 'text-zinc-600'}`;
+            
+            // 隱藏/顯示輸入區域
+            inputArea.style.display = state.viewMode === 'ACTIVE' ? 'flex' : 'none';
+            
+            renderFilters();
+        }
+
+        function renderFilters() {
+            // 只抓取目前模式下存在的負責人
+            const relevantTasks = state.tasks.filter(t => state.viewMode === 'ACTIVE' ? !t.completed : t.completed);
+            const assignees = [...new Set(relevantTasks.map(t => t.assignee).filter(a => a))];
+            
+            filterBar.innerHTML = '';
+            const filters = [{ id: 'ALL', label: '全部' }, ...assignees.map(name => ({ id: name, label: `@${name}` }))];
+
+            filters.forEach(f => {
+                const btn = document.createElement('button');
+                btn.className = `filter-chip px-4 py-1.5 text-[10px] uppercase tracking-wider rounded-full whitespace-nowrap ${state.assigneeFilter === f.id ? 'active' : 'text-zinc-600 border-zinc-900'}`;
+                btn.innerText = f.label;
+                btn.onclick = () => {
+                    state.assigneeFilter = f.id;
+                    renderFilters();
+                    renderTasks();
+                };
+                filterBar.appendChild(btn);
+            });
+        }
+
+        function renderTasks() {
+            taskContainer.innerHTML = '';
+            
+            // 1. 根據 進行中/歷史 篩選
+            let filtered = state.tasks.filter(t => state.viewMode === 'ACTIVE' ? !t.completed : t.completed);
+
+            // 2. 根據 負責人 篩選
+            if (state.assigneeFilter !== 'ALL') {
+                filtered = filtered.filter(t => t.assignee === state.assigneeFilter);
+            }
+
+            // 3. 排序 (歷史模式下按完成時間倒序)
+            filtered.sort((a, b) => b.timestamp - a.timestamp);
+
+            if (filtered.length === 0) {
+                const msg = state.viewMode === 'ACTIVE' ? '目前沒有任務，輸入新任務來開始冒險' : '歷史紀錄是空的';
+                taskContainer.innerHTML = `<div class="py-20 text-center text-zinc-800 text-[10px] uppercase tracking-widest leading-relaxed">${msg}</div>`;
+                return;
+            }
+
+            filtered.forEach((task) => {
+                const originalIndex = state.tasks.findIndex(t => t.id === task.id);
+                const div = document.createElement('div');
+                div.className = `task-item py-6 px-1 flex justify-between items-center cursor-pointer group`;
+                
+                const assigneeDisplay = task.assignee ? `<span class="text-emerald-500/50 mr-2 text-[10px] font-bold">@${task.assignee.toUpperCase()}</span>` : '';
+                const taskTextClass = task.completed ? 'completed-text' : '';
+                
+                div.innerHTML = `
+                    <div class="flex-1">
+                        <div class="text-base ${taskTextClass} transition-all">
+                            ${assigneeDisplay}
+                            <span>${task.text}</span>
+                        </div>
+                    </div>
+                    <div class="flex flex-col items-end gap-1">
+                        <span class="text-[9px] text-zinc-800 uppercase tracking-tighter opacity-0 group-hover:opacity-100 transition-opacity">
+                            ${task.completed ? '[ DELETE ]' : '[ COMPLETE ]'}
+                        </span>
+                    </div>
+                `;
+                
+                div.onclick = (e) => {
+                    if (!task.completed) {
+                        completeTask(originalIndex, e);
+                    } else {
+                        deleteTask(originalIndex);
+                    }
+                };
+                
+                taskContainer.appendChild(div);
+            });
+        }
+
+        function addNewTask() {
+            const text = taskInput.value.trim();
+            const assignee = assigneeInput.value.trim().replace('@', '');
+            if (text !== '') {
+                state.tasks.push({
+                    text: text,
+                    assignee: assignee || null,
+                    completed: false,
+                    id: Date.now(),
+                    timestamp: Date.now()
+                });
+                taskInput.value = '';
+                assigneeInput.value = '';
+                saveData();
+                updateUI();
+                renderTasks();
+            }
+        }
+
+        function completeTask(index, event) {
+            state.tasks[index].completed = true;
+            state.tasks[index].timestamp = Date.now(); // 更新時間戳記用於排序
+            state.totalCompleted++;
+            showXpGain(event.clientX, event.clientY);
+            gainExp(10);
+            saveData();
+            setTimeout(() => {
+                updateUI();
+                renderTasks();
+            }, 300);
+        }
+
+        function deleteTask(index) {
+            state.tasks.splice(index, 1);
+            saveData();
+            updateUI();
+            renderTasks();
+        }
+
+        function gainExp(amount) {
+            state.exp += amount;
+            const expToNext = state.level * 100;
+            if (state.exp >= expToNext) {
+                state.level++;
+                state.exp = state.exp - expToNext;
+                triggerLevelUpEffect();
+            }
+            updateUI();
+        }
+
+        function showXpGain(x, y) {
+            const span = document.createElement('span');
+            span.innerText = '+10 XP';
+            span.className = 'xp-float';
+            span.style.left = `${x}px`;
+            span.style.top = `${y}px`;
+            document.body.appendChild(span);
+            setTimeout(() => span.remove(), 1000);
+        }
+
+        function triggerLevelUpEffect() {
+            document.body.classList.add('level-up-flash');
+            setTimeout(() => document.body.classList.remove('level-up-flash'), 500);
+        }
+
+        // 切換邏輯
+        btnActive.onclick = () => {
+            state.viewMode = 'ACTIVE';
+            state.assigneeFilter = 'ALL';
+            updateUI();
+            renderTasks();
+        };
+        btnHistory.onclick = () => {
+            state.viewMode = 'HISTORY';
+            state.assigneeFilter = 'ALL';
+            updateUI();
+            renderTasks();
+        };
+
+        [taskInput, assigneeInput].forEach(input => {
+            input.onkeydown = (e) => { if (e.key === 'Enter') addNewTask(); };
+        });
+
+        loadData();
+        if (state.tasks.length === 0) {
+            state.tasks = [
+                { text: "點擊任務標記為完成", assignee: "SYSTEM", completed: false, id: 1, timestamp: Date.now() },
+                { text: "在歷史紀錄中查看已完成事項", assignee: "SYSTEM", completed: true, id: 2, timestamp: Date.now() - 1000 }
+            ];
+            updateUI();
+            renderTasks();
+        }
+    </script>
+</body>
+</html>
